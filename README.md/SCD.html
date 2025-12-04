@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Ordering System Backend Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        .container {
+            max-width: 900px;
+        }
+        .header {
+            background-color: #E9573F;
+            color: white;
+            padding: 1.5rem;
+            border-radius: 0.5rem 0.5rem 0 0;
+            text-align: center;
+        }
+        .log-area {
+            background-color: #ffffff;
+            border: 1px solid #ddd;
+            min-height: 400px;
+            overflow-y: scroll;
+            padding: 1rem;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.875rem;
+            color: #333;
+            border-radius: 0 0 0.5rem 0.5rem;
+        }
+        .log-line {
+            padding: 0.25rem 0;
+            border-bottom: 1px dotted #eee;
+        }
+        .log-action { color: #E9573F; font-weight: bold; }
+        .log-info { color: #2A80B9; }
+        .log-success { color: #008000; }
+        .log-error { color: #B92C28; }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <div class="container mx-auto shadow-2xl rounded-lg">
+        <div class="header">
+            <h1 class="text-3xl font-bold">🍕 Backend Simulation: Food Ordering System</h1>
+            <p class="mt-2 text-sm">Design Patterns in Action: Composite, Command, Observer, Facade</p>
+        </div>
+        <div class="p-6 bg-white rounded-b-lg">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">Simulation Output (Check Console for Details)</h2>
+            <div id="simulation-log" class="log-area">
+                <!-- Log messages will be appended here -->
+                <p class="text-center text-gray-500 italic">Starting simulation... See the Browser Console (F12) for detailed design pattern output.</p>
+            </div>
+            <button onclick="runSimulation()" class="mt-6 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md">
+                Re-Run Simulation
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Global utility to log messages to both the console and the HTML output
+        const simulationLog = document.getElementById('simulation-log');
+        const log = (message, type = 'info') => {
+            console.log(`[${type.toUpperCase()}] ${message}`);
+
+            const p = document.createElement('p');
+            p.className = 'log-line ' + (type === 'action' ? 'log-action' : type === 'info' ? 'log-info' : type === 'success' ? 'log-success' : 'log-error');
+            p.textContent = message;
+            simulationLog.appendChild(p);
+            simulationLog.scrollTop = simulationLog.scrollHeight;
+        };
+
+        // --- 1. COMPOSITE PATTERN (Menu Structure) ---
+
+        /**
+         * MenuComponent (The base class for all menu elements - items and categories)
+         * Defines the common interface for displaying the menu structure.
+         */
+        class MenuComponent {
+            constructor(name) {
+                this.name = name;
+            }
+            display(indent = 0) {
+                // To be implemented by concrete classes
+                log(`${'--'.repeat(indent)} ${this.name}`, 'info');
+            }
+            getPrice() {
+                return 0; // Default implementation
+            }
+        }
+
+        /**
+         * MenuItem (The Leaf)
+         * Represents a single food item.
+         */
+        class MenuItem extends MenuComponent {
+            constructor(name, price) {
+                super(name);
+                this.price = price;
+            }
+            display(indent = 0) {
+                log(`${'--'.repeat(indent)} 🍴 ${this.name} (${this.price.toFixed(2)} USD)`, 'info');
+            }
+            getPrice() {
+                return this.price;
+            }
+        }
+
+        /**
+         * MenuCategory (The Composite)
+         * Holds a collection of MenuComponents (other categories or items).
+         */
+        class MenuCategory extends MenuComponent {
+            constructor(name) {
+                super(name);
+                this.components = [];
+            }
+            add(component) {
+                this.components.push(component);
+            }
+            display(indent = 0) {
+                log(`${'--'.repeat(indent)} 📂 ${this.name} Category:`, 'info');
+                this.components.forEach(component => component.display(indent + 1));
+            }
+        }
+
+        // --- 2. OBSERVER PATTERN (Notifications) ---
+
+        /**
+         * Observer Interface
+         */
+        class OrderObserver {
+            update(order) {
+                throw new Error("Observer must implement the update method.");
+            }
+        }
+
+        /**
+         * Concrete Observer: Restaurant
+         */
+        class RestaurantObserver extends OrderObserver {
+            update(order) {
+                log(`[Restaurant Notif] Order #${order.id} status changed to: ${order.status}`, 'success');
+                // Logic: Start preparing food when status is 'Placed'
+                if (order.status === 'Placed') {
+                    log(`[Restaurant] Starting preparation for Order #${order.id}.`, 'info');
+                }
+            }
+        }
+
+        /**
+         * Concrete Observer: Delivery Service
+         */
+        class DeliveryObserver extends OrderObserver {
+            update(order) {
+                log(`[Delivery Notif] Order #${order.id} status changed to: ${order.status}`, 'success');
+                // Logic: Dispatch delivery driver when status is 'Ready for Pickup'
+                if (order.status === 'Ready for Pickup') {
+                    log(`[Delivery] Dispatching driver for Order #${order.id}.`, 'info');
+                } else if (order.status === 'Delivered') {
+                    log(`[Delivery] Driver completed delivery for Order #${order.id}.`, 'info');
+                }
+            }
+        }
+
+
+        // --- Subject (Observable) & Receiver (The Order Object) ---
+
+        let nextOrderId = 1001;
+
+        /**
+         * OrderReceiver (Acts as the Subject for the Observer Pattern)
+         * Holds the state of the order and handles state changes.
+         */
+        class OrderReceiver {
+            constructor(items) {
+                this.id = nextOrderId++;
+                this.items = items;
+                this.status = 'Pending';
+                this.observers = [];
+            }
+
+            // Observer Subject methods
+            attach(observer) {
+                this.observers.push(observer);
+            }
+
+            detach(observer) {
+                this.observers = this.observers.filter(obs => obs !== observer);
+            }
+
+            notifyObservers() {
+                this.observers.forEach(observer => observer.update(this));
+            }
+
+            // Command Receiver methods (The actual logic execution)
+            place() {
+                this.status = 'Placed';
+                log(`Order #${this.id}: SUCCESSFULLY Placed. Total items: ${this.items.length}`, 'action');
+                this.notifyObservers();
+            }
+
+            updateStatus(newStatus) {
+                if (this.status === 'Cancelled' || this.status === 'Delivered') {
+                    log(`Order #${this.id}: Cannot update status from ${this.status}.`, 'error');
+                    return;
+                }
+                this.status = newStatus;
+                log(`Order #${this.id}: Status updated to ${newStatus}.`, 'action');
+                this.notifyObservers();
+            }
+
+            cancel() {
+                if (this.status === 'Delivered') {
+                    log(`Order #${this.id}: Cannot cancel a delivered order.`, 'error');
+                    return;
+                }
+                this.status = 'Cancelled';
+                log(`Order #${this.id}: Order CANCELLED.`, 'action');
+                this.notifyObservers();
+            }
+        }
+
+        // --- 3. COMMAND PATTERN (Order Actions) ---
+
+        /**
+         * Command Interface
+         */
+        class OrderCommand {
+            constructor(order) {
+                this.order = order;
+            }
+            execute() {
+                throw new Error("Command must implement the execute method.");
+            }
+        }
+
+        /**
+         * Concrete Command: Place Order
+         */
+        class PlaceOrderCommand extends OrderCommand {
+            execute() {
+                this.order.place();
+            }
+        }
+
+        /**
+         * Concrete Command: Cancel Order
+         */
+        class CancelOrderCommand extends OrderCommand {
+            execute() {
+                this.order.cancel();
+            }
+        }
+
+        /**
+         * Concrete Command: Update Status
+         */
+        class UpdateStatusCommand extends OrderCommand {
+            constructor(order, newStatus) {
+                super(order);
+                this.newStatus = newStatus;
+            }
+            execute() {
+                this.order.updateStatus(this.newStatus);
+            }
+        }
+
+        // --- 4. FACADE PATTERN (API) ---
+
+        class FoodOrderFacade {
+            constructor(menu) {
+                this.menu = menu;
+                this.orders = {};
+                this.restaurantObserver = new RestaurantObserver();
+                this.deliveryObserver = new DeliveryObserver();
+                log("FoodOrderFacade initialized. Ready to accept requests.", 'info');
+            }
+
+            /**
+             * Public API: browseMenu()
+             * Hides the Composite structure implementation.
+             */
+            browseMenu() {
+                log("--- browseMenu() - Full Menu Display ---", 'info');
+                this.menu.display();
+                log("---------------------------------------", 'info');
+            }
+
+            /**
+             * Public API: placeOrder()
+             * Hides the Command and Observer registration complexity.
+             * @param {string} userId - ID of the user placing the order.
+             * @param {Array<string>} itemNames - List of items being ordered.
+             * @returns {number} The ID of the new order.
+             */
+            placeOrder(userId, itemNames) {
+                log(`--- placeOrder() by User ${userId} ---`, 'action');
+
+                // 1. Create the Order Receiver
+                const newOrder = new OrderReceiver(itemNames);
+
+                // 2. Register Observers
+                newOrder.attach(this.restaurantObserver);
+                newOrder.attach(this.deliveryObserver);
+
+                // 3. Create and Execute the Command
+                const command = new PlaceOrderCommand(newOrder);
+                command.execute(); // Triggers Order.place() which calls notifyObservers()
+
+                this.orders[newOrder.id] = newOrder;
+                return newOrder.id;
+            }
+
+            /**
+             * Public API: trackOrder()
+             * Allows user to check status (simple view).
+             * @param {number} orderId - The ID of the order to track.
+             */
+            trackOrder(orderId) {
+                const order = this.orders[orderId];
+                if (order) {
+                    log(`--- trackOrder() for #${orderId} ---`, 'info');
+                    log(`Order #${orderId} Current Status: ${order.status}`, 'info');
+                    return order.status;
+                } else {
+                    log(`Order #${orderId} not found.`, 'error');
+                    return 'Not Found';
+                }
+            }
+
+            /**
+             * Internal/Admin API: manageOrder(Command Pattern in action)
+             * Used internally to advance order status or cancel.
+             * @param {number} orderId - The ID of the order.
+             * @param {string} action - 'cancel' or new status string (e.g., 'Ready for Pickup').
+             */
+            manageOrder(orderId, action) {
+                const order = this.orders[orderId];
+                if (!order) {
+                    log(`Admin Action: Order #${orderId} not found.`, 'error');
+                    return;
+                }
+
+                let command;
+                if (action === 'cancel') {
+                    command = new CancelOrderCommand(order);
+                } else {
+                    // Assume 'action' is a new status string
+                    command = new UpdateStatusCommand(order, action);
+                }
+                
+                log(`[Admin Action] Applying ${command.constructor.name} on Order #${orderId}`, 'action');
+                command.execute();
+            }
+        }
+
+        // --- SIMULATION RUNNER ---
+
+        function runSimulation() {
+            // Clear previous log
+            simulationLog.innerHTML = '';
+            log("--- SYSTEM RESTART ---", 'info');
+
+            // 1. Build the Menu (Composite Pattern)
+            const beverages = new MenuCategory("Beverages");
+            beverages.add(new MenuItem("Soda", 2.00));
+            beverages.add(new MenuItem("Water", 1.50));
+
+            const pizzas = new MenuCategory("Pizzas");
+            pizzas.add(new MenuItem("Pepperoni", 15.00));
+            pizzas.add(new MenuItem("Veggie", 14.50));
+            pizzas.add(new MenuItem("Hawaiian", 16.00));
+
+            const desserts = new MenuCategory("Desserts");
+            desserts.add(new MenuItem("Cheesecake", 6.50));
+
+            const fullMenu = new MenuCategory("Full Restaurant Menu");
+            fullMenu.add(pizzas);
+            fullMenu.add(desserts);
+            fullMenu.add(beverages);
+
+            // 2. Initialize the Facade
+            const facade = new FoodOrderFacade(fullMenu);
+
+            // 3. User 1 Interaction (Browse and Place)
+            facade.browseMenu();
+
+            const orderId1 = facade.placeOrder("User-A123", ["Pepperoni", "Soda"]); // Status -> Placed
+            facade.trackOrder(orderId1);
+
+            // 4. Admin/Internal Status Updates (Command Pattern)
+            facade.manageOrder(orderId1, "In Preparation"); // Triggers RestaurantObserver
+            facade.trackOrder(orderId1);
+
+            // 5. User 2 Interaction (Place and Cancel)
+            const orderId2 = facade.placeOrder("User-B456", ["Veggie", "Cheesecake"]); // Status -> Placed
+            facade.trackOrder(orderId2);
+
+            // User 2 decides to cancel immediately
+            facade.manageOrder(orderId2, "cancel"); // Triggers both Observers
+            facade.trackOrder(orderId2);
+
+            // 6. Complete Order 1 lifecycle (Observer Pattern)
+            facade.manageOrder(orderId1, "Ready for Pickup"); // Triggers DeliveryObserver
+            facade.manageOrder(orderId1, "In Transit");
+            facade.manageOrder(orderId1, "Delivered"); // Triggers DeliveryObserver
+
+            // 7. Attempt to modify a completed order
+            facade.manageOrder(orderId1, "Cancelled");
+            facade.manageOrder(orderId1, "Placed");
+        }
+
+        // Run the simulation on page load
+        window.onload = runSimulation;
+    </script>
+</body>
+</html>
